@@ -21,10 +21,12 @@ jobs:
       - name: Run one Forgejo job
         shell: bash
         env:
-          PAYLOAD: ${{ inputs.payload }}
           RUNNER_VERSION: "13.2.0"
         run: |
           set -euo pipefail
+          # Read the payload from the event file: a step's env is echoed in the log before
+          # any mask could apply.
+          PAYLOAD=$(jq -r .inputs.payload "$GITHUB_EVENT_PATH")
           secret=$(jq -r '.credentials | (.token // .url // empty)' <<<"$PAYLOAD")
           [ -z "$secret" ] || echo "::add-mask::$secret"
 

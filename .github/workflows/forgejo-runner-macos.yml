@@ -28,10 +28,12 @@ jobs:
           RUNNER_VERSION: "13.2.0"
         run: |
           set -euo pipefail
+          # jq on Windows ends its lines with CRLF, which would stay in every value read here.
+          jqr() { jq -r "$@" | tr -d '\r'; }
           # Read the payload from the event file: a step's env is echoed in the log before
           # any mask could apply.
-          PAYLOAD=$(jq -r .inputs.payload "$GITHUB_EVENT_PATH")
-          secret=$(jq -r '.credentials | (.token // .url // empty)' <<<"$PAYLOAD")
+          PAYLOAD=$(jqr .inputs.payload "$GITHUB_EVENT_PATH")
+          secret=$(jqr '.credentials | (.token // .url // empty)' <<<"$PAYLOAD")
           [ -z "$secret" ] || echo "::add-mask::$secret"
 
           # The module path carries the major version.
@@ -41,18 +43,18 @@ jobs:
           umask 077
           # Forward slashes: on Windows RUNNER_TEMP is a drive path, and the runner reads this as a URL.
           token_file=$(cygpath -m "$RUNNER_TEMP/token" 2>/dev/null || echo "$RUNNER_TEMP/token")
-          kind=$(jq -r .credentials.kind <<<"$PAYLOAD")
+          kind=$(jqr .credentials.kind <<<"$PAYLOAD")
           case "$kind" in
-            inline) jq -r .credentials.token <<<"$PAYLOAD" >"$token_file" ;;
-            claim) curl -fsS -X POST "$(jq -r .credentials.url <<<"$PAYLOAD")" >"$token_file" ;;
+            inline) jqr .credentials.token <<<"$PAYLOAD" >"$token_file" ;;
+            claim) curl -fsS -X POST "$(jqr .credentials.url <<<"$PAYLOAD")" >"$token_file" ;;
             *) echo "unknown credentials kind: $kind" >&2; exit 1 ;;
           esac
 
           args=(one-job --wait
-            --url "$(jq -r .url <<<"$PAYLOAD")"
-            --uuid "$(jq -r .uuid <<<"$PAYLOAD")"
+            --url "$(jqr .url <<<"$PAYLOAD")"
+            --uuid "$(jqr .uuid <<<"$PAYLOAD")"
             --token-url "file:$token_file")
-          while read -r label; do args+=(--label "$label"); done < <(jq -r '.labels[]' <<<"$PAYLOAD")
-          handle=$(jq -r '.handle // empty' <<<"$PAYLOAD")
+          while read -r label; do args+=(--label "$label"); done < <(jqr '.labels[]' <<<"$PAYLOAD")
+          handle=$(jqr '.handle // empty' <<<"$PAYLOAD")
           [ -z "$handle" ] || args+=(--handle "$handle")
           exec "$runner" "${args[@]}"

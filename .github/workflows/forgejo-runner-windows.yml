@@ -17,11 +17,27 @@ jobs:
   run:
     runs-on: windows-latest
     timeout-minutes: 360
+    env:
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+      CARGO_INCREMENTAL: "0"
     steps:
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: false
+      - uses: mozilla-actions/sccache-action@v0.0.11
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+            ~\AppData\Local\go-build
+          key: fj-bridge-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: fj-bridge-${{ runner.os }}-
       - name: Run one Forgejo job
         shell: bash
         env:

@@ -18,6 +18,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 360
     steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
       - name: Run one Forgejo job
         shell: bash
         env:

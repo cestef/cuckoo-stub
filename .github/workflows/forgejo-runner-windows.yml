@@ -36,6 +36,11 @@ jobs:
             ~/.cache/go-build
             ~/Library/Caches/go-build
             ~\AppData\Local\go-build
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.local/share/pnpm/store
+            ~/.local/share/mise
+            ~/.cache/fj-keep
           key: fj-bridge-${{ runner.os }}-${{ github.run_id }}
           restore-keys: fj-bridge-${{ runner.os }}-
       - name: Run one Forgejo job

@@ -23,8 +23,8 @@ jobs:
       SCCACHE_GHA_ENABLED: "true"
       CARGO_INCREMENTAL: "0"
     steps:
-      - uses: mozilla-actions/sccache-action@v0.0.11
-      - uses: actions/cache@v6
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -55,12 +55,13 @@ jobs:
           [ -z "$secret" ] || echo "::add-mask::$secret"
 
           case "$(uname -m)" in
-            x86_64) arch=amd64 ;;
-            aarch64 | arm64) arch=arm64 ;;
+            x86_64) arch=amd64 sum=fadaec897f5e6641c363f87ecaf75f866f99c81b7097ec6b433e4c48123fcad1 ;;
+            aarch64 | arm64) arch=arm64 sum=9d3d462ee83e4e629f959faeacceb20eed2f25290bddea402e65ace46a31afd9 ;;
             *) echo "unsupported architecture $(uname -m)" >&2; exit 1 ;;
           esac
-          curl -fsSL -o forgejo-runner \
+          curl -fsSL --retry 3 -o forgejo-runner \
             "https://code.forgejo.org/forgejo/runner/releases/download/v${RUNNER_VERSION}/forgejo-runner-${RUNNER_VERSION}-linux-${arch}"
+          echo "$sum  forgejo-runner" | sha256sum -c -
           chmod +x forgejo-runner
           runner=./forgejo-runner
 
@@ -73,16 +74,19 @@ jobs:
             claim)
               url=$(jqr .credentials.url <<<"$PAYLOAD")
               audience=$(jqr '.credentials.audience // empty' <<<"$PAYLOAD")
+              # A bound claim answers 503 until cuckoo knows this run's id, which takes a few seconds at most.
               if [ -n "$audience" ]; then
-                oidc=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                oidc=$(curl -fsS --retry 3 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
                   "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$(jqr -n --arg a "$audience" '$a | @uri')" | jqr .value)
                 echo "::add-mask::$oidc"
-                curl -fsS -X POST -H "Authorization: Bearer $oidc" "$url" >"$token_file"
+                curl -fsS --retry 15 --retry-delay 2 -X POST -H "Authorization: Bearer $oidc" "$url" >"$token_file"
               else
-                curl -fsS -X POST "$url" >"$token_file"
+                curl -fsS --retry 15 --retry-delay 2 -X POST "$url" >"$token_file"
               fi ;;
             *) echo "unknown credentials kind: $kind" >&2; exit 1 ;;
           esac
+          # The Forgejo job inherits this environment; it has no business minting tokens for this repository.
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
 
           args=(one-job --wait
             --url "$(jqr .url <<<"$PAYLOAD")"
